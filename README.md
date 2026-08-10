@@ -52,7 +52,6 @@
 | **Grid System** | [react-grid-layout](https://github.com/react-grid-layout/react-grid-layout) |
 | **Animations** | [Framer Motion](https://motion.dev/) |
 | **Icons** | [Lucide React](https://lucide.dev/) |
-| **Charts** | [Recharts](https://recharts.org/) |
 | **Date Utilities** | [date-fns](https://date-fns.org/) |
 | **Routing** | [React Router v7](https://reactrouter.com/) |
 | **Deployment** | [Vercel](https://vercel.com/) |
@@ -134,28 +133,33 @@ src/
 
 The app follows a clean **separation of concerns** with three distinct layers:
 
-```
-┌──────────────────────────────────────────────────┐
-│                   Entry Layer                     │
-│          main.jsx → App.jsx (Providers)           │
-└──────────────────┬───────────────────────────────┘
-                   │
-┌──────────────────▼───────────────────────────────┐
-│                  State Layer                      │
-│     ThemeContext  ←→  localStorage (theme)         │
-│     DashboardContext  ←→  useDashboard            │
-│       └→ localStorage (widgets + layouts)          │
-│       └→ Schema Versioning (migration safety)      │
-└──────────────────┬───────────────────────────────┘
-                   │
-┌──────────────────▼───────────────────────────────┐
-│                   UI Layer                        │
-│  MainPage → ResponsiveGridLayout                  │
-│    └→ WidgetCard (drag handle + close button)      │
-│      └→ ErrorBoundary (crash isolation)            │
-│        └→ WidgetRenderer (switchboard pattern)     │
-│          └→ WeatherWidget | CryptoWidget | ...     │
-└──────────────────────────────────────────────────┘
+```mermaid
+graph TD
+    subgraph Entry["Entry Layer"]
+        A["main.jsx"] --> B["App.jsx (Providers)"]
+    end
+
+    subgraph State["State Layer"]
+        C["ThemeContext"] <--> D["localStorage (theme)"]
+        E["DashboardContext"] <--> F["useDashboard"]
+        F --> G["localStorage (widgets + layouts)"]
+        F --> H["Schema Versioning"]
+    end
+
+    subgraph UI["UI Layer"]
+        I["MainPage"] --> J["ResponsiveGridLayout"]
+        J --> K["WidgetCard"]
+        K --> L["ErrorBoundary"]
+        L --> M["WidgetRenderer"]
+        M --> N["WeatherWidget"]
+        M --> O["CryptoWidget"]
+        M --> P["GithubWidget"]
+        M --> Q["TasksWidget"]
+        M --> R["NewsWidget"]
+    end
+
+    Entry --> State
+    State --> UI
 ```
 
 ### Key Design Patterns
