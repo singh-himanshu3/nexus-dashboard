@@ -1,81 +1,58 @@
-import { useState, useEffect } from "react";
+import { ExternalLink } from "lucide-react";
 import { useApi } from "../hooks/useApi";
-import { useDebounce } from "../hooks/useDebounce";
-import { RefreshCw, Search, ExternalLink } from "lucide-react";
+import { useWidgetSearch } from "../hooks/useWidgetSearch";
+import WidgetSearchBar from "../components/widget/WidgetSearchBar";
+import WidgetState, { SkeletonBlock } from "../components/widget/WidgetState";
+import { fetchJson } from "../utils/fetchJson";
+import { ACCENT_ICON_BUTTON_CLASS } from "../constants/styles";
 
 export default function GithubWidget({ widget }) {
-  const [username, setUsername] = useState(() => {
-    return localStorage.getItem(`github-${widget?.instanceId}`) || "facebook";
+  const { debouncedQuery, inputValue, onInputChange, submitSearch } = useWidgetSearch({
+    storagePrefix: "github",
+    instanceId: widget?.instanceId,
+    defaultValue: "facebook",
   });
-  const [usernameInput, setUsernameInput] = useState(username);
-
-  useEffect(() => {
-    if (widget?.instanceId) {
-      localStorage.setItem(`github-${widget.instanceId}`, username);
-    }
-  }, [username, widget?.instanceId]);
-
-  const debouncedUsername = useDebounce(username, 600);
 
   const { data, loading, error, refetch } = useApi(async () => {
-    if (!debouncedUsername.trim()) throw new Error("Enter a GitHub username");
+    if (!debouncedQuery.trim()) throw new Error("Enter a GitHub username");
 
     // Fetch user profile and repos in parallel
-    const [userRes, reposRes] = await Promise.all([
-      fetch(`https://api.github.com/users/${debouncedUsername}`),
-      fetch(`https://api.github.com/users/${debouncedUsername}/repos?sort=updated&per_page=3`)
+    const [user, repos] = await Promise.all([
+      fetchJson(`https://api.github.com/users/${debouncedQuery}`, {
+        statusErrors: { 404: `User not found: ${debouncedQuery}` },
+      }),
+      fetchJson(`https://api.github.com/users/${debouncedQuery}/repos?sort=updated&per_page=3`),
     ]);
-    
-    if (userRes.status === 404) throw new Error(`User not found: ${debouncedUsername}`);
-    if (!userRes.ok || !reposRes.ok) throw new Error("Failed to fetch data");
-    
-    const [user, repos] = await Promise.all([userRes.json(), reposRes.json()]);
-    
-    return { user, repos };
-  }, [debouncedUsername]); 
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    setUsername(usernameInput);
-  };
+    return { user, repos };
+  }, [debouncedQuery]);
 
   const { user, repos = [] } = data || {};
 
   return (
     <div className="flex flex-col h-full relative group">
-      {/* Header controls */}
-      <div className="relative mb-2 flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-orange-600 dark:text-orange-500" />
-          <form onSubmit={handleSearch}>
-            <input
-              type="text"
-              value={usernameInput}
-              onChange={(e) => setUsernameInput(e.target.value)}
-              placeholder="Search Github user..."
-              className="w-full text-sm pl-7 pr-2 py-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border-none focus:outline-none focus:ring-2 focus:ring-orange-500/50 transition-all placeholder-slate-400 dark:placeholder-slate-500"
-            />
-          </form>
-        </div>
-        <button 
-          onClick={refetch}
-          className="p-1 text-orange-600 dark:text-orange-500 hover:text-orange-700 dark:hover:text-orange-400 transition-colors focus:outline-none"
-          title="Refresh"
-        >
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-        </button>
-      </div>
+      <WidgetSearchBar
+        value={inputValue}
+        onChange={onInputChange}
+        onSubmit={submitSearch}
+        placeholder="Search Github user..."
+        loading={loading}
+        onRefresh={refetch}
+      />
 
-      {loading && !data ? (
-        <div className="animate-pulse space-y-3 mt-2">
-          <div className="h-12 bg-slate-200 dark:bg-slate-700 rounded w-full mb-4"></div>
-          {[1, 2].map((i) => (
-            <div key={i} className="h-10 bg-slate-200 dark:bg-slate-700 rounded w-full"></div>
-          ))}
-        </div>
-      ) : error ? (
-        <div className="text-sm text-red-500 dark:text-red-400 mt-2">{error}</div>
-      ) : (
+      <WidgetState
+        loading={loading}
+        error={error}
+        hasData={!!data}
+        skeleton={
+          <div className="animate-pulse space-y-3 mt-2">
+            <SkeletonBlock className="h-12 w-full mb-4" />
+            {[1, 2].map((i) => (
+              <SkeletonBlock key={i} className="h-10 w-full" />
+            ))}
+          </div>
+        }
+      >
         <div className="flex-1 overflow-y-auto pr-1 mt-2 custom-scrollbar">
           {/* User Profile Section */}
           {user && (
@@ -89,7 +66,7 @@ export default function GithubWidget({ widget }) {
                 href={user?.html_url} 
                 target="_blank" 
                 rel="noopener noreferrer"
-                className="text-orange-600 dark:text-orange-500 hover:text-orange-700 dark:hover:text-orange-400 transition-colors p-1"
+                className={`${ACCENT_ICON_BUTTON_CLASS} p-1`}
                 title="View on GitHub"
               >
                 <ExternalLink size={16} />
@@ -120,7 +97,7 @@ export default function GithubWidget({ widget }) {
             </ul>
           )}
         </div>
-      )}
+      </WidgetState>
     </div>
   );
 }

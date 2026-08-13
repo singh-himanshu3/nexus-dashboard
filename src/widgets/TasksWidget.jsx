@@ -1,23 +1,17 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { usePersistentState } from "../hooks/usePersistentState";
+import { ACCENT_ICON_BUTTON_CLASS, WIDGET_INPUT_CLASS } from "../constants/styles";
+
+const DEFAULT_TASKS = [
+  { id: 1, text: "Review PRs", completed: false },
+  { id: 2, text: "Update docs", completed: false },
+  { id: 3, text: "Deploy to prod", completed: true },
+];
 
 export default function TasksWidget({ widget }) {
-  const storageKey = `tasks-${widget?.instanceId}`;
-  
-  const [tasks, setTasks] = useState(() => {
-    const saved = localStorage.getItem(storageKey);
-    return saved ? JSON.parse(saved) : [
-      { id: 1, text: "Review PRs", completed: false },
-      { id: 2, text: "Update docs", completed: false },
-      { id: 3, text: "Deploy to prod", completed: true },
-    ];
-  });
-  
+  const [tasks, setTasks] = usePersistentState(`tasks-${widget?.instanceId}`, DEFAULT_TASKS);
   const [newTaskText, setNewTaskText] = useState("");
-
-  useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(tasks));
-  }, [tasks, storageKey]);
 
   const toggleTask = (id) => {
     setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
@@ -49,11 +43,11 @@ export default function TasksWidget({ widget }) {
           value={newTaskText}
           onChange={(e) => setNewTaskText(e.target.value)}
           placeholder="Add a task..."
-          className="w-full text-sm pl-3 pr-8 py-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border-none focus:outline-none focus:ring-2 focus:ring-orange-500/50 transition-all placeholder-slate-400 dark:placeholder-slate-500"
+          className={`${WIDGET_INPUT_CLASS} pl-3 pr-8`}
         />
         <button 
           type="submit"
-          className="absolute right-1.5 text-orange-600 dark:text-orange-500 hover:text-orange-700 dark:hover:text-orange-400 transition-colors p-0.5 bg-white dark:bg-slate-700 rounded-md shadow-sm focus:outline-none"
+          className={`${ACCENT_ICON_BUTTON_CLASS} absolute right-1.5 p-0.5 bg-white dark:bg-slate-700 rounded-md shadow-sm`}
         >
           <Plus size={14} />
         </button>
@@ -80,7 +74,7 @@ export default function TasksWidget({ widget }) {
               
               <button 
                 onClick={() => deleteTask(task.id)}
-                className="text-orange-600 dark:text-orange-500 hover:text-orange-700 dark:hover:text-orange-400 opacity-0 group-hover/item:opacity-100 transition-all flex-shrink-0 focus:outline-none"
+                className={`${ACCENT_ICON_BUTTON_CLASS} opacity-0 group-hover/item:opacity-100 flex-shrink-0`}
                 title="Delete task"
               >
                 <Trash2 size={14} />
