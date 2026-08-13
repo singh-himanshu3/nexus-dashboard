@@ -1,21 +1,46 @@
 import { useApi } from "../hooks/useApi";
 import { RefreshCw } from "lucide-react";
+import { fetchJson } from "../utils/http";
 
 export default function NewsWidget() {
-  const { data, loading, error, refetch } = useApi(async () => {
+  const { data, loading, error, refetch } = useApi(async ({ signal }) => {
     // 1. Fetch top story IDs
-    const res = await fetch("https://hacker-news.firebaseio.com/v0/topstories.json");
-    if (!res.ok) throw new Error("Failed to fetch top stories");
-    const ids = await res.json();
+    const ids = await fetchJson("https://hacker-news.firebaseio.com/v0/topstories.json", {
+      signal,
+      label: "Top stories",
+    });
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new Error("Hacker News returned no stories");
+    }
     
-    // 2. Fetch the top 5 stories in parallel
+    // 2. Fetch the top 5 stories in parallel. A single bad item should not blank
+    // the whole widget, so failures are logged and skipped — unless every item
+    // fails, which is a real error worth surfacing.
     const top5Ids = ids.slice(0, 5);
-    const stories = await Promise.all(
-      top5Ids.map(async (id) => {
-        const itemRes = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`);
-        return itemRes.json();
-      })
+    const results = await Promise.allSettled(
+      top5Ids.map((id) =>
+        fetchJson(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, {
+          signal,
+          label: `Story ${id}`,
+        })
+      )
     );
+
+    const aborted = results.find((r) => r.status === "rejected" && r.reason?.name === "AbortError");
+    if (aborted) throw aborted.reason;
+
+    results
+      .filter((r) => r.status === "rejected")
+      .forEach((r) => console.error("NewsWidget: story fetch failed", r.reason));
+
+    const stories = results
+      .filter((r) => r.status === "fulfilled" && r.value)
+      .map((r) => r.value);
+
+    if (stories.length === 0) {
+      throw new Error("Failed to load any stories");
+    }
+
     return stories;
   }, []);
 

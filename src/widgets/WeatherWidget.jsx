@@ -2,30 +2,33 @@ import { useState, useEffect } from "react";
 import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search, Sun, Moon } from "lucide-react";
+import { readStorage, writeStorage } from "../utils/storage";
+import { fetchJson } from "../utils/http";
 
 export default function WeatherWidget({ widget }) {
   const [city, setCity] = useState(() => {
-    return localStorage.getItem(`weather-${widget?.instanceId}`) || "New York";
+    return readStorage(`weather-${widget?.instanceId}`) || "New York";
   });
   const [cityInput, setCityInput] = useState(city);
   
   // Save to localStorage when it changes
   useEffect(() => {
     if (widget?.instanceId) {
-      localStorage.setItem(`weather-${widget.instanceId}`, city);
+      writeStorage(`weather-${widget.instanceId}`, city);
     }
   }, [city, widget?.instanceId]);
 
   const debouncedCity = useDebounce(city, 600); // Wait 600ms before searching
 
-  const { data, loading, error, refetch } = useApi(async () => {
+  const { data, loading, error, refetch } = useApi(async ({ signal }) => {
     if (!debouncedCity.trim()) throw new Error("Enter a city name");
 
     // 1. Geocoding API to get lat/long
-    const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${debouncedCity}&count=1&language=en&format=json`);
-    if (!geoRes.ok) throw new Error("Failed to find city coordinates");
-    const geoData = await geoRes.json();
-    
+    const geoData = await fetchJson(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(debouncedCity)}&count=1&language=en&format=json`,
+      { signal, label: "City lookup" }
+    );
+
     if (!geoData.results || geoData.results.length === 0) {
       throw new Error(`City not found: ${debouncedCity}`);
     }
@@ -33,30 +36,38 @@ export default function WeatherWidget({ widget }) {
     const location = geoData.results[0];
 
     // 2. Weather API using the retrieved lat/long with hourly forecast
-    const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current_weather=true&hourly=temperature_2m`);
-    if (!weatherRes.ok) throw new Error("Failed to fetch weather");
-    const weatherData = await weatherRes.json();
+    const weatherData = await fetchJson(
+      `https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current_weather=true&hourly=temperature_2m`,
+      { signal, label: "Weather lookup" }
+    );
 
-    const currentTime = weatherData.current_weather?.time;
+    const current = weatherData.current_weather;
+    if (typeof current?.temperature !== "number") {
+      throw new Error(`No current weather available for ${location.name}`);
+    }
+
+    const currentTime = current.time;
     let forecast = [];
     
     if (currentTime && weatherData.hourly?.time) {
       const currentIndex = weatherData.hourly.time.findIndex(t => t >= currentTime);
       if (currentIndex !== -1) {
-        forecast = weatherData.hourly.time.slice(currentIndex + 1, currentIndex + 5).map((timeStr, idx) => {
-          const date = new Date(timeStr);
-          return {
-            time: date.toLocaleTimeString([], { hour: 'numeric' }),
-            temp: Math.round(weatherData.hourly.temperature_2m[currentIndex + 1 + idx])
-          };
-        });
+        forecast = weatherData.hourly.time
+          .slice(currentIndex + 1, currentIndex + 5)
+          .map((timeStr, idx) => ({
+            time: new Date(timeStr).toLocaleTimeString([], { hour: 'numeric' }),
+            temp: weatherData.hourly.temperature_2m?.[currentIndex + 1 + idx],
+          }))
+          // Drop entries the API left blank rather than rendering "NaN°"
+          .filter((f) => typeof f.temp === "number")
+          .map((f) => ({ ...f, temp: Math.round(f.temp) }));
       }
     }
 
     return {
       name: location.name,
-      temperature: Math.round(weatherData.current_weather?.temperature),
-      is_day: weatherData.current_weather?.is_day,
+      temperature: Math.round(current.temperature),
+      is_day: current.is_day,
       forecast
     };
   }, [debouncedCity]); // Re-run whenever the debounced city changes

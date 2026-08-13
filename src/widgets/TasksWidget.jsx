@@ -1,33 +1,41 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { readJson, writeJson } from "../utils/storage";
+
+const DEFAULT_TASKS = [
+  { id: 1, text: "Review PRs", completed: false },
+  { id: 2, text: "Update docs", completed: false },
+  { id: 3, text: "Deploy to prod", completed: true },
+];
+
+const isTaskList = (value) =>
+  Array.isArray(value) && value.every((t) => t && typeof t.text === "string" && t.id !== undefined);
 
 export default function TasksWidget({ widget }) {
   const storageKey = `tasks-${widget?.instanceId}`;
   
-  const [tasks, setTasks] = useState(() => {
-    const saved = localStorage.getItem(storageKey);
-    return saved ? JSON.parse(saved) : [
-      { id: 1, text: "Review PRs", completed: false },
-      { id: 2, text: "Update docs", completed: false },
-      { id: 3, text: "Deploy to prod", completed: true },
-    ];
-  });
+  const [tasks, setTasks] = useState(() => readJson(storageKey, DEFAULT_TASKS, isTaskList));
   
   const [newTaskText, setNewTaskText] = useState("");
+  const [saveError, setSaveError] = useState(null);
 
-  useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(tasks));
-  }, [tasks, storageKey]);
+  // Commit both to state and to storage, reporting a failed write instead of
+  // letting the user believe their tasks were saved.
+  const commit = (next) => {
+    setTasks(next);
+    const saved = writeJson(storageKey, next);
+    setSaveError(saved ? null : "Tasks could not be saved \u2014 they will be lost on reload");
+  };
 
   const toggleTask = (id) => {
-    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    commit(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
   };
 
   const addTask = (e) => {
     e.preventDefault();
     if (!newTaskText.trim()) return;
     
-    setTasks([
+    commit([
       ...tasks,
       { id: Date.now(), text: newTaskText.trim(), completed: false }
     ]);
@@ -35,7 +43,7 @@ export default function TasksWidget({ widget }) {
   };
 
   const deleteTask = (id) => {
-    setTasks(tasks.filter(t => t.id !== id));
+    commit(tasks.filter(t => t.id !== id));
   };
 
   const completedCount = tasks.filter(t => t.completed).length;
@@ -58,6 +66,10 @@ export default function TasksWidget({ widget }) {
           <Plus size={14} />
         </button>
       </form>
+
+      {saveError && (
+        <div className="mb-2 text-xs text-red-500 dark:text-red-400">{saveError}</div>
+      )}
 
       {/* Task List */}
       <div className="space-y-2 flex-1 overflow-y-auto pr-2 custom-scrollbar">

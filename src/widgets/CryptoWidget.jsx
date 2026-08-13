@@ -2,10 +2,12 @@ import { useState, useEffect } from "react";
 import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search } from "lucide-react";
+import { readStorage, writeStorage } from "../utils/storage";
+import { fetchJson } from "../utils/http";
 
 export default function CryptoWidget({ widget }) {
   const [coin, setCoin] = useState(() => {
-    return localStorage.getItem(`crypto-${widget?.instanceId}`) || "BTC";
+    return readStorage(`crypto-${widget?.instanceId}`) || "BTC";
   });
   const [symbolInput, setSymbolInput] = useState(coin);
 
@@ -16,22 +18,38 @@ export default function CryptoWidget({ widget }) {
 
   useEffect(() => {
     if (widget?.instanceId) {
-      localStorage.setItem(`crypto-${widget.instanceId}`, coin);
+      writeStorage(`crypto-${widget.instanceId}`, coin);
     }
   }, [coin, widget?.instanceId]);
 
   const debouncedCoin = useDebounce(coin, 600);
 
-  const { data, loading, error, refetch } = useApi(async () => {
+  const { data, loading, error, refetch } = useApi(async ({ signal }) => {
     if (!debouncedCoin.trim()) throw new Error("Enter a coin ticker");
     
     const symbol = `${debouncedCoin.toUpperCase()}USDT`;
-    const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`);
-    
-    if (res.status === 400) throw new Error(`Invalid coin pair: ${symbol}`);
-    if (!res.ok) throw new Error("Failed to fetch price");
-    
-    return res.json();
+    const result = await fetchJson(
+      `https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`,
+      {
+        signal,
+        label: "Price lookup",
+        statusMessages: {
+          400: `Invalid coin pair: ${symbol}`,
+          429: "Rate limited by Binance \u2014 try again shortly",
+        },
+      }
+    );
+
+    if (result?.price === undefined) {
+      throw new Error(`No price returned for ${symbol}`);
+    }
+
+    const price = Number(result.price);
+    if (!Number.isFinite(price)) {
+      throw new Error(`Unreadable price for ${symbol}`);
+    }
+
+    return { ...result, price };
   }, [debouncedCoin]);
 
   // Auto-refresh every 30 seconds
@@ -45,8 +63,8 @@ export default function CryptoWidget({ widget }) {
     return () => clearInterval(interval);
   }, [refetch, error]);
 
-  const price = data?.price 
-    ? parseFloat(data.price).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) 
+  const price = typeof data?.price === "number"
+    ? data.price.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
     : '$---';
 
   return (

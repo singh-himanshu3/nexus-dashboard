@@ -6,11 +6,11 @@ import WidgetRenderer from "../components/WidgetRenderer";
 import ErrorBoundary from "../components/ErrorBoundary";
 import { useDashboardContext } from "../context/DashboardContext";
 import { useTheme } from "../context/ThemeContext";
-import { Moon, Sun, Plus } from "lucide-react";
+import { Moon, Sun, Plus, AlertTriangle } from "lucide-react";
 
 function MainPage() {
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1200 });
-  const { widgets, layouts, handleRemove, handleLayoutChange, resetLayout } = useDashboardContext();
+  const { widgets, layouts, handleRemove, handleLayoutChange, resetLayout, persistError } = useDashboardContext();
   const { isDark, toggleTheme } = useTheme();
 
   return (
@@ -44,6 +44,13 @@ function MainPage() {
           <AddWidgetMenu />
         </div>
       </header>
+
+      {persistError && (
+        <div className="mx-6 mt-4 flex items-center gap-2 rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 px-4 py-2 text-sm text-amber-800 dark:text-amber-300">
+          <AlertTriangle size={16} />
+          <span>{persistError}</span>
+        </div>
+      )}
 
       {/* Main Content Area */}
       <main className="p-6 max-w-7xl mx-auto" ref={containerRef}>
@@ -82,7 +89,14 @@ function MainPage() {
             {/* The Dashed Placeholder Tile */}
             <div key="add-widget-placeholder" data-grid={{ w: 1, h: 2, isDraggable: false, isResizable: false }}>
               <button
-                onClick={() => document.getElementById("add-widget-btn")?.click()}
+                onClick={() => {
+                  const trigger = document.getElementById("add-widget-btn");
+                  if (!trigger) {
+                    console.error("Add-widget trigger #add-widget-btn is missing from the DOM");
+                    return;
+                  }
+                  trigger.click();
+                }}
                 className="w-full h-full flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:text-orange-600 dark:hover:text-orange-400 hover:border-orange-500 dark:hover:border-orange-500 bg-transparent transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 dark:focus:ring-offset-slate-950"
               >
                 <Plus size={24} className="mb-2" />

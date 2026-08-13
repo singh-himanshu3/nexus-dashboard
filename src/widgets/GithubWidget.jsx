@@ -2,36 +2,56 @@ import { useState, useEffect } from "react";
 import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search, ExternalLink } from "lucide-react";
+import { readStorage, writeStorage } from "../utils/storage";
+import { fetchJson } from "../utils/http";
 
 export default function GithubWidget({ widget }) {
   const [username, setUsername] = useState(() => {
-    return localStorage.getItem(`github-${widget?.instanceId}`) || "facebook";
+    return readStorage(`github-${widget?.instanceId}`) || "facebook";
   });
   const [usernameInput, setUsernameInput] = useState(username);
 
   useEffect(() => {
     if (widget?.instanceId) {
-      localStorage.setItem(`github-${widget.instanceId}`, username);
+      writeStorage(`github-${widget.instanceId}`, username);
     }
   }, [username, widget?.instanceId]);
 
   const debouncedUsername = useDebounce(username, 600);
 
-  const { data, loading, error, refetch } = useApi(async () => {
+  const { data, loading, error, refetch } = useApi(async ({ signal }) => {
     if (!debouncedUsername.trim()) throw new Error("Enter a GitHub username");
 
-    // Fetch user profile and repos in parallel
-    const [userRes, reposRes] = await Promise.all([
-      fetch(`https://api.github.com/users/${debouncedUsername}`),
-      fetch(`https://api.github.com/users/${debouncedUsername}/repos?sort=updated&per_page=3`)
+    const name = encodeURIComponent(debouncedUsername.trim());
+    const statusMessages = {
+      404: `User not found: ${debouncedUsername}`,
+      403: "GitHub API rate limit reached \u2014 try again later",
+      429: "GitHub API rate limit reached \u2014 try again later",
+    };
+
+    // Fetch user profile and repos in parallel. allSettled keeps a repo-list
+    // failure from hiding a successful profile fetch (and vice versa), and
+    // makes sure neither rejection is dropped unreported.
+    const [userResult, reposResult] = await Promise.allSettled([
+      fetchJson(`https://api.github.com/users/${name}`, { signal, label: "Profile lookup", statusMessages }),
+      fetchJson(`https://api.github.com/users/${name}/repos?sort=updated&per_page=3`, { signal, label: "Repo lookup", statusMessages }),
     ]);
-    
-    if (userRes.status === 404) throw new Error(`User not found: ${debouncedUsername}`);
-    if (!userRes.ok || !reposRes.ok) throw new Error("Failed to fetch data");
-    
-    const [user, repos] = await Promise.all([userRes.json(), reposRes.json()]);
-    
-    return { user, repos };
+
+    if (userResult.status === "rejected") throw userResult.reason;
+
+    if (reposResult.status === "rejected") {
+      console.error("GithubWidget: repo lookup failed", reposResult.reason);
+    }
+
+    const repos = reposResult.status === "fulfilled" && Array.isArray(reposResult.value)
+      ? reposResult.value
+      : [];
+
+    return {
+      user: userResult.value,
+      repos,
+      reposError: reposResult.status === "rejected" ? reposResult.reason.message : null,
+    };
   }, [debouncedUsername]); 
 
   const handleSearch = (e) => {
@@ -39,7 +59,7 @@ export default function GithubWidget({ widget }) {
     setUsername(usernameInput);
   };
 
-  const { user, repos = [] } = data || {};
+  const { user, repos = [], reposError } = data || {};
 
   return (
     <div className="flex flex-col h-full relative group">
@@ -98,7 +118,9 @@ export default function GithubWidget({ widget }) {
           )}
 
           {/* Repositories */}
-          {repos.length === 0 ? (
+          {reposError ? (
+            <div className="text-xs text-red-500 dark:text-red-400 text-center py-2">{reposError}</div>
+          ) : repos.length === 0 ? (
             <div className="text-sm text-slate-500 dark:text-slate-400 text-center py-2">No repositories found.</div>
           ) : (
             <ul className="space-y-2 text-sm font-medium text-slate-600 dark:text-slate-300">
