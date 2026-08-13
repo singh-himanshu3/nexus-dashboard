@@ -56,21 +56,65 @@ function placeWidget(layouts, instance) {
   return updated;
 }
 
+function defaultLayoutsFor(widgets) {
+  return {
+    lg: widgets.map((widget, idx) => ({
+      i: widget.instanceId,
+      x: idx % 3,
+      y: Infinity,
+      w: widget.defaultSize.w,
+      h: widget.defaultSize.h,
+    })),
+  };
+}
+
+// Layout entries are keyed by widget instance ID. An entry with no widget (or a
+// widget with no entry) makes the grid auto-place everything at 1x1, so the two
+// are reconciled before use instead of trusting them independently.
+function reconcileLayouts(layouts, widgets) {
+  const knownIds = new Set(widgets.map((w) => w.instanceId));
+  let reconciled = {};
+  for (const [bp, lay] of Object.entries(layouts)) {
+    reconciled[bp] = lay.filter((l) => knownIds.has(l.i));
+  }
+
+  if (Object.keys(reconciled).length === 0) return defaultLayoutsFor(widgets);
+
+  const placedIds = new Set(Object.values(reconciled).flat().map((l) => l.i));
+  for (const widget of widgets) {
+    if (!placedIds.has(widget.instanceId)) {
+      reconciled = placeWidget(reconciled, widget);
+    }
+  }
+  return reconciled;
+}
+
+function loadPersisted() {
+  const savedWidgets = readJson(STORAGE_KEY_WIDGETS, null, isVersionedWidgets);
+  const savedLayouts = readJson(STORAGE_KEY_LAYOUTS, null, isVersionedLayouts);
+
+  if (!savedWidgets) {
+    // The saved layouts describe widgets that no longer exist, so they are
+    // discarded together rather than being applied to the fresh defaults.
+    if (savedLayouts) removeStorage(STORAGE_KEY_LAYOUTS);
+    return { widgets: INITIAL_INSTANCES, layouts: INITIAL_LAYOUTS };
+  }
+
+  const widgets = savedWidgets.data;
+  return {
+    widgets,
+    layouts: savedLayouts ? reconcileLayouts(savedLayouts.data, widgets) : defaultLayoutsFor(widgets),
+  };
+}
+
 export function useDashboard() {
   // A failed write leaves the in-memory dashboard usable, so it is reported to
   // the UI rather than thrown out of a write site (which would unmount the app).
   const [persistError, setPersistError] = useState(null);
 
   // Initialize state from localStorage or fallback to defaults
-  const [widgets, setWidgets] = useState(() => {
-    const saved = readJson(STORAGE_KEY_WIDGETS, null, isVersionedWidgets);
-    return saved ? saved.data : INITIAL_INSTANCES;
-  });
-
-  const [layouts, setLayouts] = useState(() => {
-    const saved = readJson(STORAGE_KEY_LAYOUTS, null, isVersionedLayouts);
-    return saved ? saved.data : INITIAL_LAYOUTS;
-  });
+  const [widgets, setWidgets] = useState(() => loadPersisted().widgets);
+  const [layouts, setLayouts] = useState(() => loadPersisted().layouts);
 
   const persist = useCallback((nextWidgets, nextLayouts) => {
     const widgetsOk = writeJson(STORAGE_KEY_WIDGETS, { version: CURRENT_SCHEMA_VERSION, data: nextWidgets });
