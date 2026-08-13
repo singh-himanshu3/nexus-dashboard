@@ -1,35 +1,23 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ThemeContext } from "./contexts";
+import { readStorage, writeStorage } from "../lib/storage";
 
-const ThemeContext = createContext(null) ;
+const THEME_KEY = "dashboard_theme";
 
-export function ThemeProvider({children}){
-    const [isDark, setIsDark] = useState(() => {
-      const save = localStorage.getItem("dashboard_theme") ;
-      if(save) return save === "dark" ;
-      return window.matchMedia("(prefers-color-scheme: dark)").matches ;
-    })
+export function ThemeProvider({ children }) {
+  const [isDark, setIsDark] = useState(() => {
+    const saved = readStorage(THEME_KEY);
+    if (saved) return saved === "dark";
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+  });
 
-    useEffect(() => {
-      localStorage.setItem("dashboard_theme", isDark ? "dark" : "light");
+  useEffect(() => {
+    writeStorage(THEME_KEY, isDark ? "dark" : "light");
+    document.documentElement.classList.toggle("dark", isDark);
+  }, [isDark]);
 
-      if(isDark){
-        document.documentElement.classList.add("dark") ;
-      }else{
-        document.documentElement.classList.remove("dark") ;
-      }
-    },[isDark])
+  const toggleTheme = useCallback(() => setIsDark((prev) => !prev), []);
+  const value = useMemo(() => ({ isDark, toggleTheme }), [isDark, toggleTheme]);
 
-    const toggleTheme = () => setIsDark(prev => !prev) ;
-
-    return(
-      <ThemeContext.Provider value={{isDark, toggleTheme}}>
-          {children}
-      </ThemeContext.Provider>
-    )
-}
-
-export function useTheme(){
-  const context = useContext(ThemeContext) ;
-  if(!context) throw new Error("Check Whether You provide Theme context in app")
-  return context ;
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

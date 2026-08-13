@@ -4,8 +4,9 @@ import WidgetCard from "../components/WidgetCard";
 import AddWidgetMenu from "../components/AddWidgetMenu";
 import WidgetRenderer from "../components/WidgetRenderer";
 import ErrorBoundary from "../components/ErrorBoundary";
-import { useDashboardContext } from "../context/DashboardContext";
-import { useTheme } from "../context/ThemeContext";
+import { useDashboardContext } from "../hooks/useDashboardContext";
+import { useTheme } from "../hooks/useTheme";
+import { GRID_BREAKPOINTS, GRID_COLS } from "../lib/layout";
 import { Moon, Sun, Plus } from "lucide-react";
 
 function MainPage() {
@@ -52,8 +53,8 @@ function MainPage() {
             className="layout"
             width={width}
             layouts={layouts}
-            breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
-            cols={{ lg: 3, md: 3, sm: 2, xs: 1, xxs: 1 }}
+            breakpoints={GRID_BREAKPOINTS}
+            cols={GRID_COLS}
             rowHeight={100}
             margin={[16, 16]}
             draggableHandle=".drag-handle"

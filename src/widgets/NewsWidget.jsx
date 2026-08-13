@@ -2,21 +2,25 @@ import { useApi } from "../hooks/useApi";
 import { RefreshCw } from "lucide-react";
 
 export default function NewsWidget() {
-  const { data, loading, error, refetch } = useApi(async () => {
+  const { data, loading, error, refetch } = useApi(async ({ signal }) => {
     // 1. Fetch top story IDs
-    const res = await fetch("https://hacker-news.firebaseio.com/v0/topstories.json");
+    const res = await fetch("https://hacker-news.firebaseio.com/v0/topstories.json", { signal });
     if (!res.ok) throw new Error("Failed to fetch top stories");
     const ids = await res.json();
-    
-    // 2. Fetch the top 5 stories in parallel
-    const top5Ids = ids.slice(0, 5);
-    const stories = await Promise.all(
-      top5Ids.map(async (id) => {
-        const itemRes = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`);
+    if (!Array.isArray(ids)) throw new Error("Unexpected response from Hacker News");
+
+    // 2. Fetch the top 5 stories in parallel. One failed item shouldn't blank
+    // the whole widget, so failures are dropped rather than rejected.
+    const settled = await Promise.allSettled(
+      ids.slice(0, 5).map(async (id) => {
+        const itemRes = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, { signal });
+        if (!itemRes.ok) throw new Error(`Failed to fetch story ${id}`);
         return itemRes.json();
       })
     );
-    return stories;
+    return settled
+      .filter((r) => r.status === "fulfilled" && r.value)
+      .map((r) => r.value);
   }, []);
 
   const stories = data || [];
@@ -46,8 +50,9 @@ export default function NewsWidget() {
       ) : (
         <div className="space-y-4 mt-4 overflow-y-auto pr-2">
           {stories.map((story) => (
-            <div key={story?.id} className="group cursor-pointer">
-              <a href={story?.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-slate-800 dark:text-slate-200 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors line-clamp-2">
+            <div key={story?.id} className="group/story cursor-pointer">
+              {/* Ask HN and job posts have no url of their own. */}
+              <a href={story?.url || `https://news.ycombinator.com/item?id=${story?.id}`} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-slate-800 dark:text-slate-200 group-hover/story:text-orange-600 dark:group-hover/story:text-orange-400 transition-colors line-clamp-2">
                 {story?.title}
               </a>
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">

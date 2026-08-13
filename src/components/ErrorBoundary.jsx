@@ -4,7 +4,7 @@ import { AlertCircle } from "lucide-react";
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, resetKey: 0 };
   }
 
   static getDerivedStateFromError(error) {
@@ -17,6 +17,12 @@ export default class ErrorBoundary extends React.Component {
     console.error("ErrorBoundary caught an error", error, errorInfo);
   }
 
+  // Bumping resetKey remounts the subtree, so a component that crashed in its
+  // initializer gets a fresh attempt instead of instantly re-throwing.
+  retry = () => {
+    this.setState((prev) => ({ hasError: false, error: null, resetKey: prev.resetKey + 1 }));
+  };
+
   render() {
     if (this.state.hasError) {
       return (
@@ -27,7 +33,7 @@ export default class ErrorBoundary extends React.Component {
             {this.state.error?.message || "Something went wrong."}
           </p>
           <button
-            onClick={() => this.setState({ hasError: false })}
+            onClick={this.retry}
             className="mt-3 px-3 py-1 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 rounded-md hover:bg-slate-800 dark:hover:bg-blue-500 transition-colors"
           >
             Try Again
@@ -36,6 +42,6 @@ export default class ErrorBoundary extends React.Component {
       );
     }
 
-    return this.props.children; 
+    return <React.Fragment key={this.state.resetKey}>{this.props.children}</React.Fragment>;
   }
 }

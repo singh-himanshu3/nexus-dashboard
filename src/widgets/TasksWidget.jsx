@@ -1,41 +1,53 @@
 import { useState, useEffect } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { widgetStorageKey } from "../constants/widgets";
+import { readJson, writeJson } from "../lib/storage";
+
+const DEFAULT_TASKS = [
+  { id: 1, text: "Review PRs", completed: false },
+  { id: 2, text: "Update docs", completed: false },
+  { id: 3, text: "Deploy to prod", completed: true },
+];
+
+function isTaskList(value) {
+  return (
+    Array.isArray(value) &&
+    value.every((t) => t && typeof t.text === "string" && "id" in t)
+  );
+}
 
 export default function TasksWidget({ widget }) {
-  const storageKey = `tasks-${widget?.instanceId}`;
-  
+  const storageKey = widgetStorageKey(widget);
+
   const [tasks, setTasks] = useState(() => {
-    const saved = localStorage.getItem(storageKey);
-    return saved ? JSON.parse(saved) : [
-      { id: 1, text: "Review PRs", completed: false },
-      { id: 2, text: "Update docs", completed: false },
-      { id: 3, text: "Deploy to prod", completed: true },
-    ];
+    // Corrupted or foreign data must not crash the widget beyond recovery.
+    const saved = readJson(storageKey, null);
+    return isTaskList(saved) ? saved : DEFAULT_TASKS;
   });
-  
+
   const [newTaskText, setNewTaskText] = useState("");
 
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(tasks));
+    writeJson(storageKey, tasks);
   }, [tasks, storageKey]);
 
   const toggleTask = (id) => {
-    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    setTasks((prev) => prev.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
   };
 
   const addTask = (e) => {
     e.preventDefault();
     if (!newTaskText.trim()) return;
-    
-    setTasks([
-      ...tasks,
-      { id: Date.now(), text: newTaskText.trim(), completed: false }
+
+    setTasks((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), text: newTaskText.trim(), completed: false }
     ]);
     setNewTaskText("");
   };
 
   const deleteTask = (id) => {
-    setTasks(tasks.filter(t => t.id !== id));
+    setTasks((prev) => prev.filter(t => t.id !== id));
   };
 
   const completedCount = tasks.filter(t => t.completed).length;
