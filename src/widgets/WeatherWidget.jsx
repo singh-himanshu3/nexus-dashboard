@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search, Sun, Moon } from "lucide-react";
+import { buildUrl } from "../utils/url";
 
 export default function WeatherWidget({ widget }) {
   const [city, setCity] = useState(() => {
@@ -22,7 +23,14 @@ export default function WeatherWidget({ widget }) {
     if (!debouncedCity.trim()) throw new Error("Enter a city name");
 
     // 1. Geocoding API to get lat/long
-    const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${debouncedCity}&count=1&language=en&format=json`);
+    const geoRes = await fetch(
+      buildUrl("https://geocoding-api.open-meteo.com/v1/search", {
+        name: debouncedCity.trim(),
+        count: 1,
+        language: "en",
+        format: "json",
+      })
+    );
     if (!geoRes.ok) throw new Error("Failed to find city coordinates");
     const geoData = await geoRes.json();
     
@@ -33,7 +41,14 @@ export default function WeatherWidget({ widget }) {
     const location = geoData.results[0];
 
     // 2. Weather API using the retrieved lat/long with hourly forecast
-    const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current_weather=true&hourly=temperature_2m`);
+    const weatherRes = await fetch(
+      buildUrl("https://api.open-meteo.com/v1/forecast", {
+        latitude: Number(location.latitude),
+        longitude: Number(location.longitude),
+        current_weather: true,
+        hourly: "temperature_2m",
+      })
+    );
     if (!weatherRes.ok) throw new Error("Failed to fetch weather");
     const weatherData = await weatherRes.json();
 

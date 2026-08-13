@@ -1,17 +1,33 @@
 import { useState, useEffect } from "react";
 import { Plus, Trash2 } from "lucide-react";
 
+const DEFAULT_TASKS = [
+  { id: 1, text: "Review PRs", completed: false },
+  { id: 2, text: "Update docs", completed: false },
+  { id: 3, text: "Deploy to prod", completed: true },
+];
+
+function parseTasks(raw) {
+  if (!raw) return DEFAULT_TASKS;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_TASKS;
+    return parsed
+      .filter((t) => t && typeof t === "object" && typeof t.text === "string")
+      .map((t) => ({
+        id: typeof t.id === "number" ? t.id : Date.now() + Math.random(),
+        text: t.text.slice(0, 500),
+        completed: Boolean(t.completed),
+      }));
+  } catch {
+    return DEFAULT_TASKS;
+  }
+}
+
 export default function TasksWidget({ widget }) {
   const storageKey = `tasks-${widget?.instanceId}`;
   
-  const [tasks, setTasks] = useState(() => {
-    const saved = localStorage.getItem(storageKey);
-    return saved ? JSON.parse(saved) : [
-      { id: 1, text: "Review PRs", completed: false },
-      { id: 2, text: "Update docs", completed: false },
-      { id: 3, text: "Deploy to prod", completed: true },
-    ];
-  });
+  const [tasks, setTasks] = useState(() => parseTasks(localStorage.getItem(storageKey)));
   
   const [newTaskText, setNewTaskText] = useState("");
 

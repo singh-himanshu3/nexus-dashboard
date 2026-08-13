@@ -2,6 +2,9 @@ import { useState, useEffect } from "react";
 import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search, ExternalLink } from "lucide-react";
+import { safeExternalUrl } from "../utils/url";
+
+const USERNAME_PATTERN = /^[A-Za-z\d](?:[A-Za-z\d]|-(?=[A-Za-z\d])){0,38}$/;
 
 export default function GithubWidget({ widget }) {
   const [username, setUsername] = useState(() => {
@@ -18,15 +21,19 @@ export default function GithubWidget({ widget }) {
   const debouncedUsername = useDebounce(username, 600);
 
   const { data, loading, error, refetch } = useApi(async () => {
-    if (!debouncedUsername.trim()) throw new Error("Enter a GitHub username");
+    const login = debouncedUsername.trim();
+    if (!login) throw new Error("Enter a GitHub username");
+    if (!USERNAME_PATTERN.test(login)) throw new Error(`Invalid GitHub username: ${login}`);
+
+    const encodedLogin = encodeURIComponent(login);
 
     // Fetch user profile and repos in parallel
     const [userRes, reposRes] = await Promise.all([
-      fetch(`https://api.github.com/users/${debouncedUsername}`),
-      fetch(`https://api.github.com/users/${debouncedUsername}/repos?sort=updated&per_page=3`)
+      fetch(`https://api.github.com/users/${encodedLogin}`),
+      fetch(`https://api.github.com/users/${encodedLogin}/repos?sort=updated&per_page=3`)
     ]);
     
-    if (userRes.status === 404) throw new Error(`User not found: ${debouncedUsername}`);
+    if (userRes.status === 404) throw new Error(`User not found: ${login}`);
     if (!userRes.ok || !reposRes.ok) throw new Error("Failed to fetch data");
     
     const [user, repos] = await Promise.all([userRes.json(), reposRes.json()]);
@@ -80,13 +87,13 @@ export default function GithubWidget({ widget }) {
           {/* User Profile Section */}
           {user && (
             <div className="flex items-center gap-3 mb-3 p-2 bg-slate-100 dark:bg-slate-800/50 rounded-lg">
-              <img src={user?.avatar_url} alt="avatar" className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700" />
+              <img src={safeExternalUrl(user?.avatar_url)} alt="avatar" className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700" />
               <div className="flex-1 overflow-hidden">
                 <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{user?.name || user?.login}</p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">@{user?.login}</p>
               </div>
               <a 
-                href={user?.html_url} 
+                href={safeExternalUrl(user?.html_url)} 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="text-orange-600 dark:text-orange-500 hover:text-orange-700 dark:hover:text-orange-400 transition-colors p-1"
@@ -105,7 +112,7 @@ export default function GithubWidget({ widget }) {
               {repos.map((repo) => (
                 <li key={repo?.id} className="group/repo flex justify-between items-center bg-slate-50 dark:bg-slate-800 p-2 rounded-md border border-slate-100 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500 transition-colors">
                   <a 
-                    href={repo?.html_url} 
+                    href={safeExternalUrl(repo?.html_url)} 
                     target="_blank" 
                     rel="noopener noreferrer"
                     className="flex items-center gap-2 overflow-hidden flex-1 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors"
