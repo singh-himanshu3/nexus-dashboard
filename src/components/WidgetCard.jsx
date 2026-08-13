@@ -1,4 +1,5 @@
 import { X, GripHorizontal } from "lucide-react";
+import { ACCENT_ICON_BUTTON_CLASS } from "../constants/styles";
 
 export default function WidgetCard({ title, children, onRemove }) {
   return (
@@ -16,7 +17,7 @@ export default function WidgetCard({ title, children, onRemove }) {
 
         {/* Remove Button */}
         <button
-          className="text-orange-600 dark:text-orange-500 hover:text-orange-700 dark:hover:text-orange-400 transition-colors focus:outline-none"
+          className={ACCENT_ICON_BUTTON_CLASS}
           onClick={(e) => {
             // Prevent drag from starting when closing
             e.stopPropagation();

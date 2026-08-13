@@ -105,7 +105,14 @@ src/
 ├── hooks/                      # Custom React hooks (business logic)
 │   ├── useDashboard.js          # Core dashboard state: widgets, layouts, CRUD actions
 │   ├── useApi.js                # Generic data-fetching hook with loading/error states
-│   └── useDebounce.js           # Debounce utility hook
+│   ├── useDebounce.js           # Debounce utility hook
+│   ├── usePersistentState.js    # useState mirrored into localStorage as JSON
+│   └── useWidgetSearch.js       # Persisted + debounced search term for API widgets
+│
+├── utils/                      # Framework-agnostic helpers
+│   ├── storage.js               # Defensive localStorage access + schema versioning
+│   ├── fetchJson.js             # fetch + status/error handling + JSON parsing
+│   └── layout.js                # Breakpoint layout mapping, shortest-column search
 │
 ├── pages/
 │   └── MainPage.jsx             # Main dashboard page (navbar + grid layout)
@@ -114,7 +121,11 @@ src/
 │   ├── WidgetRenderer.jsx       # Switchboard — maps widget type strings to components
 │   ├── WidgetCard.jsx           # Card wrapper (drag handle, title bar, close button)
 │   ├── ErrorBoundary.jsx        # Catches widget render errors without crashing the app
-│   └── AddWidgetMenu.jsx        # Dropdown menu to add new widgets
+│   ├── AddWidgetMenu.jsx        # Dropdown menu to add new widgets
+│   └── widget/                  # Shared widget chrome
+│       ├── WidgetSearchBar.jsx   # Search input + refresh button
+│       ├── RefreshButton.jsx     # Refresh icon button with spinner state
+│       └── WidgetState.jsx       # Loading skeleton / error / content switch
 │
 ├── widgets/                    # Individual widget implementations
 │   ├── WeatherWidget.jsx
@@ -124,7 +135,9 @@ src/
 │   └── NewsWidget.jsx
 │
 └── constants/
-    └── widgets.jsx              # Widget type definitions, factory function, initial layouts
+    ├── widgets.jsx              # Widget type definitions, factory function, initial layouts
+    ├── grid.js                  # Grid breakpoints and column counts
+    └── styles.js                # Tailwind class strings shared across widgets
 ```
 
 ---
@@ -168,10 +181,11 @@ graph TD
 |---------|-------|-----|
 | **Smart Hook, Dumb Component** | `useDashboard.js` / `MainPage.jsx` | All business logic lives in the hook; the page only renders |
 | **Switchboard Pattern** | `WidgetRenderer.jsx` | Maps type strings to components via a lookup table — adding a widget requires editing one line |
-| **Defensive localStorage** | `useDashboard.js` | `try/catch` + schema versioning + fallback defaults prevents crashes from corrupted or outdated data |
+| **Defensive localStorage** | `utils/storage.js` | `try/catch` + schema versioning + fallback defaults prevents crashes from corrupted or outdated data |
 | **Provider Pattern** | `ThemeContext.jsx`, `DashboardContext.jsx` | Global state shared via React Context without prop drilling |
 | **Error Boundaries** | `ErrorBoundary.jsx` | Individual widget crashes are isolated — the rest of the dashboard keeps working |
-| **Shortest Column Algorithm** | `handleAddWidget()` | New widgets are placed in the column with the least content, preventing layout gaps |
+| **Shortest Column Algorithm** | `findShortestColumn()` | New widgets are placed in the column with the least content, preventing layout gaps |
+| **Shared Widget Chrome** | `components/widget/`, `useWidgetSearch` | Search bar, refresh button and loading/error states live in one place instead of being copied per widget |
 
 ---
 
