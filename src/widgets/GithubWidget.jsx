@@ -2,36 +2,47 @@ import { useState, useEffect } from "react";
 import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search, ExternalLink } from "lucide-react";
+import { widgetStorageKey } from "../constants/widgets";
+import { readStorage, writeStorage } from "../lib/storage";
+
+function formatStars(count) {
+  if (!Number.isFinite(count)) return "0";
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
+  if (count > 1000) return `${(count / 1000).toFixed(1)}k`;
+  return `${count}`;
+}
 
 export default function GithubWidget({ widget }) {
-  const [username, setUsername] = useState(() => {
-    return localStorage.getItem(`github-${widget?.instanceId}`) || "facebook";
-  });
+  const storageKey = widgetStorageKey(widget);
+  const [username, setUsername] = useState(() => readStorage(storageKey) || "facebook");
   const [usernameInput, setUsernameInput] = useState(username);
 
   useEffect(() => {
-    if (widget?.instanceId) {
-      localStorage.setItem(`github-${widget.instanceId}`, username);
-    }
-  }, [username, widget?.instanceId]);
+    writeStorage(storageKey, username);
+  }, [username, storageKey]);
 
   const debouncedUsername = useDebounce(username, 600);
 
-  const { data, loading, error, refetch } = useApi(async () => {
+  const { data, loading, error, refetch } = useApi(async ({ signal }) => {
     if (!debouncedUsername.trim()) throw new Error("Enter a GitHub username");
+
+    const user = encodeURIComponent(debouncedUsername);
 
     // Fetch user profile and repos in parallel
     const [userRes, reposRes] = await Promise.all([
-      fetch(`https://api.github.com/users/${debouncedUsername}`),
-      fetch(`https://api.github.com/users/${debouncedUsername}/repos?sort=updated&per_page=3`)
+      fetch(`https://api.github.com/users/${user}`, { signal }),
+      fetch(`https://api.github.com/users/${user}/repos?sort=updated&per_page=3`, { signal })
     ]);
-    
+
     if (userRes.status === 404) throw new Error(`User not found: ${debouncedUsername}`);
+    if (userRes.status === 403 && userRes.headers.get("x-ratelimit-remaining") === "0") {
+      throw new Error("GitHub rate limit reached — try again later");
+    }
     if (!userRes.ok || !reposRes.ok) throw new Error("Failed to fetch data");
     
-    const [user, repos] = await Promise.all([userRes.json(), reposRes.json()]);
-    
-    return { user, repos };
+    const [profile, repos] = await Promise.all([userRes.json(), reposRes.json()]);
+
+    return { user: profile, repos: Array.isArray(repos) ? repos : [] };
   }, [debouncedUsername]); 
 
   const handleSearch = (e) => {
@@ -113,7 +124,7 @@ export default function GithubWidget({ widget }) {
                     <span className="truncate" title={repo?.name}>{repo?.name}</span>
                   </a>
                   <span className="text-amber-500 font-bold bg-amber-50 dark:bg-amber-500/10 dark:text-amber-400 px-2 py-0.5 rounded-full whitespace-nowrap text-xs ml-2">
-                    ⭐ {repo?.stargazers_count > 1000 ? (repo?.stargazers_count / 1000).toFixed(1) + 'k' : repo?.stargazers_count}
+                    ⭐ {formatStars(repo?.stargazers_count)}
                   </span>
                 </li>
               ))}

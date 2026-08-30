@@ -2,11 +2,12 @@ import { useState, useEffect } from "react";
 import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search } from "lucide-react";
+import { widgetStorageKey } from "../constants/widgets";
+import { readStorage, writeStorage } from "../lib/storage";
 
 export default function CryptoWidget({ widget }) {
-  const [coin, setCoin] = useState(() => {
-    return localStorage.getItem(`crypto-${widget?.instanceId}`) || "BTC";
-  });
+  const storageKey = widgetStorageKey(widget);
+  const [coin, setCoin] = useState(() => readStorage(storageKey) || "BTC");
   const [symbolInput, setSymbolInput] = useState(coin);
 
   const handleSearch = (e) => {
@@ -15,20 +16,22 @@ export default function CryptoWidget({ widget }) {
   };
 
   useEffect(() => {
-    if (widget?.instanceId) {
-      localStorage.setItem(`crypto-${widget.instanceId}`, coin);
-    }
-  }, [coin, widget?.instanceId]);
+    writeStorage(storageKey, coin);
+  }, [coin, storageKey]);
 
   const debouncedCoin = useDebounce(coin, 600);
 
-  const { data, loading, error, refetch } = useApi(async () => {
+  const { data, loading, error, refetch } = useApi(async ({ signal }) => {
     if (!debouncedCoin.trim()) throw new Error("Enter a coin ticker");
-    
+
     const symbol = `${debouncedCoin.toUpperCase()}USDT`;
-    const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`);
-    
+    const res = await fetch(
+      `https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`,
+      { signal }
+    );
+
     if (res.status === 400) throw new Error(`Invalid coin pair: ${symbol}`);
+    if (res.status === 451 || res.status === 403) throw new Error("Binance API unavailable in your region");
     if (!res.ok) throw new Error("Failed to fetch price");
     
     return res.json();
@@ -45,8 +48,15 @@ export default function CryptoWidget({ widget }) {
     return () => clearInterval(interval);
   }, [refetch, error]);
 
-  const price = data?.price 
-    ? parseFloat(data.price).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) 
+  // Sub-dollar tokens (SHIB, PEPE, …) need more than 2 decimals or they all
+  // render as $0.00.
+  const numericPrice = data?.price ? parseFloat(data.price) : NaN;
+  const price = Number.isFinite(numericPrice)
+    ? numericPrice.toLocaleString('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: numericPrice < 1 ? 8 : 2,
+      })
     : '$---';
 
   return (

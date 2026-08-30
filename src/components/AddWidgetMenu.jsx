@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { WIDGET_TYPES } from "../constants/widgets";
-import { useDashboardContext } from "../context/DashboardContext";
+import { useDashboardContext } from "../hooks/useDashboardContext";
 
 export default function AddWidgetMenu() {
   const { handleAddWidget } = useDashboardContext();

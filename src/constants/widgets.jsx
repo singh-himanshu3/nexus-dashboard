@@ -1,4 +1,5 @@
 import { CloudSun, GitPullRequest, CheckSquare, Bitcoin, Newspaper } from "lucide-react";
+import { GRID_COLS, buildLayout } from "../lib/layout";
 
 export const WIDGET_TYPES = [
   {
@@ -46,15 +47,14 @@ export function createWidgetInstance(widgetType) {
   };
 }
 
+// localStorage key a widget stores its own state under (tasks, city, coin, …).
+export function widgetStorageKey(widget) {
+  return `${widget.type}-${widget.instanceId}`;
+}
+
 // ─── Initial widget instances ────────────────────────────────────
 export const INITIAL_INSTANCES = WIDGET_TYPES.map((wt) => createWidgetInstance(wt));
 
 export const INITIAL_LAYOUTS = {
-  lg: INITIAL_INSTANCES.map((inst, idx) => ({
-    i: inst.instanceId,
-    x: idx % 3,
-    y: Infinity,
-    w: inst.defaultSize.w,
-    h: inst.defaultSize.h,
-  })),
+  lg: buildLayout(INITIAL_INSTANCES, GRID_COLS.lg),
 };

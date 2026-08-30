@@ -2,27 +2,26 @@ import { useState, useEffect } from "react";
 import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search, Sun, Moon } from "lucide-react";
+import { widgetStorageKey } from "../constants/widgets";
+import { readStorage, writeStorage } from "../lib/storage";
 
 export default function WeatherWidget({ widget }) {
-  const [city, setCity] = useState(() => {
-    return localStorage.getItem(`weather-${widget?.instanceId}`) || "New York";
-  });
+  const storageKey = widgetStorageKey(widget);
+  const [city, setCity] = useState(() => readStorage(storageKey) || "New York");
   const [cityInput, setCityInput] = useState(city);
-  
+
   // Save to localStorage when it changes
   useEffect(() => {
-    if (widget?.instanceId) {
-      localStorage.setItem(`weather-${widget.instanceId}`, city);
-    }
-  }, [city, widget?.instanceId]);
+    writeStorage(storageKey, city);
+  }, [city, storageKey]);
 
   const debouncedCity = useDebounce(city, 600); // Wait 600ms before searching
 
-  const { data, loading, error, refetch } = useApi(async () => {
+  const { data, loading, error, refetch } = useApi(async ({ signal }) => {
     if (!debouncedCity.trim()) throw new Error("Enter a city name");
 
     // 1. Geocoding API to get lat/long
-    const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${debouncedCity}&count=1&language=en&format=json`);
+    const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(debouncedCity)}&count=1&language=en&format=json`, { signal });
     if (!geoRes.ok) throw new Error("Failed to find city coordinates");
     const geoData = await geoRes.json();
     
@@ -33,7 +32,9 @@ export default function WeatherWidget({ widget }) {
     const location = geoData.results[0];
 
     // 2. Weather API using the retrieved lat/long with hourly forecast
-    const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current_weather=true&hourly=temperature_2m`);
+    // timezone=auto makes the naive timestamps below genuinely local to the
+    // location, so `new Date(...)` labels the forecast hours correctly.
+    const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current_weather=true&hourly=temperature_2m&timezone=auto`, { signal });
     if (!weatherRes.ok) throw new Error("Failed to fetch weather");
     const weatherData = await weatherRes.json();
 
@@ -43,13 +44,16 @@ export default function WeatherWidget({ widget }) {
     if (currentTime && weatherData.hourly?.time) {
       const currentIndex = weatherData.hourly.time.findIndex(t => t >= currentTime);
       if (currentIndex !== -1) {
-        forecast = weatherData.hourly.time.slice(currentIndex + 1, currentIndex + 5).map((timeStr, idx) => {
-          const date = new Date(timeStr);
-          return {
-            time: date.toLocaleTimeString([], { hour: 'numeric' }),
-            temp: Math.round(weatherData.hourly.temperature_2m[currentIndex + 1 + idx])
-          };
-        });
+        forecast = weatherData.hourly.time
+          .slice(currentIndex + 1, currentIndex + 5)
+          .map((timeStr, idx) => ({
+            time: new Date(timeStr).toLocaleTimeString([], { hour: 'numeric' }),
+            temp: weatherData.hourly.temperature_2m?.[currentIndex + 1 + idx]
+          }))
+          // The two hourly arrays are only parallel while both have data; a
+          // missing reading would otherwise render as "NaN°".
+          .filter((f) => Number.isFinite(f.temp))
+          .map((f) => ({ ...f, temp: Math.round(f.temp) }));
       }
     }
 
