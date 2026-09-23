@@ -6,7 +6,12 @@ import { BrowserRouter } from 'react-router-dom'
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
-createRoot(document.getElementById('root')).render(
+const rootElement = document.getElementById('root')
+if (!rootElement) {
+  throw new Error('Mount failed: #root element is missing from index.html')
+}
+
+createRoot(rootElement).render(
   <StrictMode>
     <BrowserRouter>
       <App />

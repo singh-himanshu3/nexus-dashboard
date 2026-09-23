@@ -1,16 +1,19 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { readStorage, writeStorage } from "../utils/storage";
 
 const ThemeContext = createContext(null) ;
 
 export function ThemeProvider({children}){
     const [isDark, setIsDark] = useState(() => {
-      const save = localStorage.getItem("dashboard_theme") ;
+      const save = readStorage("dashboard_theme") ;
       if(save) return save === "dark" ;
-      return window.matchMedia("(prefers-color-scheme: dark)").matches ;
+      return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false ;
     })
 
     useEffect(() => {
-      localStorage.setItem("dashboard_theme", isDark ? "dark" : "light");
+      // A failed write only costs theme persistence, so it must not break the
+      // effect that applies the theme class below.
+      writeStorage("dashboard_theme", isDark ? "dark" : "light");
 
       if(isDark){
         document.documentElement.classList.add("dark") ;
