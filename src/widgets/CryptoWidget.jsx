@@ -3,6 +3,8 @@ import { useApi } from "../hooks/useApi";
 import { useDebounce } from "../hooks/useDebounce";
 import { RefreshCw, Search } from "lucide-react";
 
+const SYMBOL_PATTERN = /^[A-Z0-9]{1,20}$/;
+
 export default function CryptoWidget({ widget }) {
   const [coin, setCoin] = useState(() => {
     return localStorage.getItem(`crypto-${widget?.instanceId}`) || "BTC";
@@ -23,10 +25,14 @@ export default function CryptoWidget({ widget }) {
   const debouncedCoin = useDebounce(coin, 600);
 
   const { data, loading, error, refetch } = useApi(async () => {
-    if (!debouncedCoin.trim()) throw new Error("Enter a coin ticker");
-    
-    const symbol = `${debouncedCoin.toUpperCase()}USDT`;
-    const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`);
+    const ticker = debouncedCoin.trim().toUpperCase();
+    if (!ticker) throw new Error("Enter a coin ticker");
+    if (!SYMBOL_PATTERN.test(ticker)) throw new Error(`Invalid coin ticker: ${ticker}`);
+
+    const symbol = `${ticker}USDT`;
+    const url = new URL("https://api.binance.com/api/v3/ticker/price");
+    url.searchParams.set("symbol", symbol);
+    const res = await fetch(url);
     
     if (res.status === 400) throw new Error(`Invalid coin pair: ${symbol}`);
     if (!res.ok) throw new Error("Failed to fetch price");

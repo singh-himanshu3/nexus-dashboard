@@ -5,33 +5,43 @@ const STORAGE_KEY_WIDGETS = "dashboard_widgets";
 const STORAGE_KEY_LAYOUTS = "dashboard_layouts";
 const CURRENT_SCHEMA_VERSION = 3; // Bump this to invalidate old saved layouts
 
+const isWidgetInstance = (w) =>
+  w && typeof w === "object" && typeof w.instanceId === "string" && typeof w.type === "string";
+
+function loadPersisted(key, validate, fallback) {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed?.version === CURRENT_SCHEMA_VERSION && validate(parsed.data)) return parsed.data;
+    }
+  } catch (e) {
+    console.error(`Failed to parse ${key} from localStorage`, e);
+  }
+  return fallback;
+}
+
 export function useDashboard() {
   // Initialize state from localStorage or fallback to defaults
-  const [widgets, setWidgets] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_WIDGETS);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.version === CURRENT_SCHEMA_VERSION) return parsed.data;
-      }
-    } catch (e) {
-      console.error("Failed to parse widgets from localStorage", e);
-    }
-    return INITIAL_INSTANCES;
-  });
+  const [widgets, setWidgets] = useState(() =>
+    loadPersisted(
+      STORAGE_KEY_WIDGETS,
+      (data) => Array.isArray(data) && data.every(isWidgetInstance),
+      INITIAL_INSTANCES
+    )
+  );
 
-  const [layouts, setLayouts] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_LAYOUTS);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.version === CURRENT_SCHEMA_VERSION) return parsed.data;
-      }
-    } catch (e) {
-      console.error("Failed to parse layouts from localStorage", e);
-    }
-    return INITIAL_LAYOUTS;
-  });
+  const [layouts, setLayouts] = useState(() =>
+    loadPersisted(
+      STORAGE_KEY_LAYOUTS,
+      (data) =>
+        data !== null &&
+        typeof data === "object" &&
+        !Array.isArray(data) &&
+        Object.values(data).every((lay) => Array.isArray(lay)),
+      INITIAL_LAYOUTS
+    )
+  );
 
   // Persist to localStorage whenever state changes
   useEffect(() => {

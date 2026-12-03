@@ -1,5 +1,6 @@
 import { useApi } from "../hooks/useApi";
 import { RefreshCw } from "lucide-react";
+import { safeExternalUrl } from "../utils/url";
 
 export default function NewsWidget() {
   const { data, loading, error, refetch } = useApi(async () => {
@@ -7,9 +8,10 @@ export default function NewsWidget() {
     const res = await fetch("https://hacker-news.firebaseio.com/v0/topstories.json");
     if (!res.ok) throw new Error("Failed to fetch top stories");
     const ids = await res.json();
+    if (!Array.isArray(ids)) throw new Error("Unexpected response from Hacker News");
     
     // 2. Fetch the top 5 stories in parallel
-    const top5Ids = ids.slice(0, 5);
+    const top5Ids = ids.slice(0, 5).map(Number).filter(Number.isInteger);
     const stories = await Promise.all(
       top5Ids.map(async (id) => {
         const itemRes = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`);
@@ -47,7 +49,7 @@ export default function NewsWidget() {
         <div className="space-y-4 mt-4 overflow-y-auto pr-2">
           {stories.map((story) => (
             <div key={story?.id} className="group cursor-pointer">
-              <a href={story?.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-slate-800 dark:text-slate-200 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors line-clamp-2">
+              <a href={safeExternalUrl(story?.url)} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-slate-800 dark:text-slate-200 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors line-clamp-2">
                 {story?.title}
               </a>
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
